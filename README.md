@@ -23,6 +23,41 @@ Find, book and pay for parking — your slot is reserved before you arrive.
 - **Favourites, onboarding, help** — heart any lot and filter by favourites; 3-page first-launch onboarding; in-app Help & FAQ.
 - **Offline-first** — everything works with no account, no network and no keys. Map tiles need network; the rest does not.
 
+## Design
+
+Premium mobility UI, dark-first. Deep green / near-black surfaces with a
+vivid lime-to-emerald gradient, glassmorphism cards over an aurora
+background, and a floating glass pill navigation bar. Light mode is the
+same identity on soft mint paper; the system setting is respected.
+
+- **Design system** (`ui/Theme.kt`, `ui/Components.kt`) — full Material 3
+  colour schemes, large-radius shapes, Space Grotesk (display) + Inter
+  (body) as downloadable Google Fonts with platform-font fallback, and
+  reusable components: `GlassCard`, `GradientButton`, `ParkChip`,
+  `StatPill`, `SlotGrid`, `CountdownRing`, Canvas empty states, shimmer
+  loading, and per-lot Canvas artwork (seeded skyline/road scenes — no
+  network imagery, so no image-loading library is needed).
+- **Explore** — map-forward hero, floating glass search with real blur
+  (Haze) once the bottom-sheet lot list scrolls beneath it, filter chips,
+  lot cards with rating/distance/amenity pills.
+- **Lot detail** — OpenStreetMap hero with glass controls, typical-
+  occupancy chart (hand-drawn Canvas), time/duration chips, custom
+  parking-bay slot grid, sticky glass booking bar.
+- **Booking flow** — step indicator, fare break-up, vehicle cards, demo
+  payment with a live hold-countdown ring, and a perforated QR ticket
+  with notch cutouts and barcode stripes.
+- **Bookings** — active-booking hero with countdown ring, status filters,
+  extend/cancel dialogs. **Profile** — identity hero with stats, vehicles,
+  favourite lots, settings. **Onboarding/auth/help** — animated pages,
+  expandable FAQ, hand-authored Lottie pin/success animations in
+  `assets/lottie/` (no network, no account).
+- No emoji anywhere in the UI; all iconography is Material Icons Extended.
+  Touch targets are at least 48dp and interactive elements carry
+  content descriptions / button roles.
+
+UI libraries: Haze 1.2.1 (glass blur), Lottie Compose 6.6.0,
+`ui-text-google-fonts` (Compose BOM), Material Icons Extended.
+
 ## Architecture
 
 Single-activity Jetpack Compose (Material 3) + Room, manual dependency

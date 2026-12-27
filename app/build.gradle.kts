@@ -48,6 +48,14 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.animation)
+    // Downloadable Google Fonts (Space Grotesk + Inter), BOM-managed version.
+    implementation(libs.androidx.compose.ui.text.google.fonts)
+    // Glassmorphism blur (Haze 1.2.1: hazeSource / hazeEffect API).
+    implementation(libs.haze)
+    // Hand-authored Lottie animations in assets/lottie (no network, no account).
+    implementation(libs.lottie.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.room.runtime)
