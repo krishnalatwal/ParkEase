@@ -2,52 +2,64 @@ package com.krishnalatwal.parkease.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Directions
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.LocalParking
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.krishnalatwal.parkease.data.ParkingLotEntity
+import com.krishnalatwal.parkease.data.SeedData
 import com.krishnalatwal.parkease.data.SlotEntity
 import com.krishnalatwal.parkease.domain.BookingRules
 import com.krishnalatwal.parkease.domain.BookingStatus
@@ -58,7 +70,11 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Lot detail: map hero with glass controls, amenity pills, typical-occupancy
+ * chart, time/duration chips, custom slot grid, sticky glass booking bar.
+ * All availability logic unchanged — derived from overlapping bookings.
+ */
 @Composable
 fun LotDetailScreen(
     viewModel: ParkEaseViewModel,
@@ -100,165 +116,302 @@ fun LotDetailScreen(
     val favourites by viewModel.favourites.collectAsState()
     val isFavourite = favourites.any { it.lotId == lot.id }
     val fare = Pricing.fare(lot.pricePerHourPaise, start, end)
+    val scheme = MaterialTheme.colorScheme
+    val distance = Geo.distanceKm(SeedData.REF_LAT, SeedData.REF_LNG, lot.latitude, lot.longitude)
+    val hazeState = rememberParkHazeState()
 
-    Column(modifier = modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(lot.name, fontWeight = FontWeight.SemiBold) },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-            },
-            actions = {
-                IconButton(onClick = { viewModel.toggleFavourite(lot.id, isFavourite) }) {
-                    Text(if (isFavourite) "♥" else "♡", color = MaterialTheme.colorScheme.error)
-                }
-            }
-        )
+    Box(modifier.fillMaxSize()) {
         Column(
             Modifier
+                .fillMaxSize()
+                .parkHazeSource(hazeState)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
+                .padding(bottom = 118.dp)
         ) {
-            Text(
-                "${lot.area}, ${lot.city} · ★ ${lot.rating} · ${Pricing.formatInr(lot.pricePerHourPaise)}/hr",
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                lot.amenities.split(",").joinToString(" · ") +
-                    if (lot.open24Hours) " · Open 24 hours" else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(12.dp))
-
-            OsmMap(lot)
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = {
-                    val uri = Uri.parse("geo:${lot.latitude},${lot.longitude}?q=${lot.latitude},${lot.longitude}(${Uri.encode(lot.name)})")
-                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Open in Maps app for directions") }
-
-            Spacer(Modifier.height(20.dp))
-            Text("When", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(0 to "Next slot", 1 to "+1 hr", 2 to "+2 hrs", 4 to "+4 hrs", 24 to "Tomorrow").forEach { (offset, label) ->
-                    FilterChip(
-                        selected = startOffsetHours == offset,
-                        onClick = { startOffsetHours = offset; selectedSlot = null },
-                        label = { Text(label) }
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(1, 2, 3, 4, 6, 8, 12, 24).forEach { hours ->
-                    FilterChip(
-                        selected = durationHours == hours,
-                        onClick = { durationHours = hours; selectedSlot = null },
-                        label = { Text("${hours}h") }
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "${Format.dateTime(start)}  →  ${Format.dateTime(end)}",
-                style = MaterialTheme.typography.bodyMedium
-            )
-
-            Spacer(Modifier.height(20.dp))
-            Text(
-                "Choose a slot  (${slots.size - blockedSlotIds.size} free)",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Green = free · Grey = booked for this time · EV / ♿ marked",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(12.dp))
-
-            slots.chunked(6).forEach { rowSlots ->
+            // Map hero with glass controls
+            Box(Modifier.fillMaxWidth().height(300.dp)) {
+                OsmMap(lot, Modifier.fillMaxSize())
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Black.copy(alpha = 0.35f),
+                                    Color.Transparent,
+                                    scheme.background.copy(alpha = 0.88f)
+                                )
+                            )
+                        )
+                )
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconCircleButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
+                    Spacer(Modifier.weight(1f))
+                    IconCircleButton(
+                        icon = if (isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        contentDescription = if (isFavourite) "Remove from favourites" else "Save to favourites",
+                        onClick = { viewModel.toggleFavourite(lot.id, isFavourite) },
+                        tint = if (isFavourite) Color(0xFFFB7185) else null
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(16.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.48f))
+                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = ParkColors.Amber, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("${lot.rating}", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                    Spacer(Modifier.width(10.dp))
+                    Icon(Icons.Filled.Place, contentDescription = null, tint = ParkColors.LimeBright, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        "${Geo.label(distance)} from ${SeedData.REF_LABEL}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White
+                    )
+                }
+            }
+
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f)) {
+                        Text(lot.name, style = MaterialTheme.typography.headlineMedium)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "${lot.area}, ${lot.city}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            Pricing.formatInr(lot.pricePerHourPaise),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.primary
+                        )
+                        Text(
+                            "per hour + GST",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    rowSlots.forEach { slot ->
-                        val blocked = slot.id in blockedSlotIds
-                        val selected = selectedSlot?.id == slot.id
-                        val bg = when {
-                            blocked -> MaterialTheme.colorScheme.surfaceVariant
-                            selected -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.primaryContainer
+                    lot.amenities.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                        .forEach { AmenityPill(it) }
+                    if (lot.open24Hours) AmenityPill("Open 24 hours")
+                }
+                Spacer(Modifier.height(14.dp))
+                GhostButton(
+                    text = "Directions in Maps app",
+                    onClick = {
+                        val uri = Uri.parse(
+                            "geo:${lot.latitude},${lot.longitude}?q=${lot.latitude},${lot.longitude}(${Uri.encode(lot.name)})"
+                        )
+                        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    },
+                    icon = Icons.Filled.Directions,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(22.dp))
+                GlassCard(Modifier.fillMaxWidth()) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.TrendingUp, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(9.dp))
+                            Text("Typical occupancy", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                "usually busy 6–9 PM",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = scheme.onSurfaceVariant
+                            )
                         }
-                        val fg = when {
-                            blocked -> MaterialTheme.colorScheme.onSurfaceVariant
-                            selected -> MaterialTheme.colorScheme.onPrimary
-                            else -> MaterialTheme.colorScheme.onPrimaryContainer
-                        }
+                        Spacer(Modifier.height(14.dp))
+                        OccupancyChart(seed = lot.id)
+                    }
+                }
+
+                Spacer(Modifier.height(26.dp))
+                SectionHeader(
+                    title = "When are you parking?",
+                    subtitle = "Start time and duration"
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        0 to "Next slot", 1 to "+1 hr", 2 to "+2 hrs",
+                        4 to "+4 hrs", 24 to "Tomorrow"
+                    ).forEach { (offset, label) ->
+                        ParkChip(
+                            label = label,
+                            selected = startOffsetHours == offset,
+                            onClick = { startOffsetHours = offset; selectedSlot = null },
+                            icon = if (offset == 0) Icons.Filled.Schedule else null
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(1, 2, 3, 4, 6, 8, 12, 24).forEach { hours ->
+                        ParkChip(
+                            label = "${hours}h",
+                            selected = durationHours == hours,
+                            onClick = { durationHours = hours; selectedSlot = null },
+                            icon = if (hours == 2) Icons.Filled.Timer else null
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(0.9f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(bg)
-                                .border(
-                                    1.dp,
-                                    if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .clickable(enabled = !blocked) { selectedSlot = slot },
+                            Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(scheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(slot.label, fontWeight = FontWeight.Bold, color = fg)
+                            Icon(
+                                Icons.Filled.CalendarMonth, contentDescription = null,
+                                tint = scheme.onPrimaryContainer, modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            AnimatedContent(
+                                targetState = start to end,
+                                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                label = "window"
+                            ) { (s, e) ->
+                                Column {
+                                    Text(
+                                        Format.dateTime(s),
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        "until ${Format.dateTime(e)} · ${fare.billableHours}h billed",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = scheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            Pricing.formatInr(fare.totalPaise),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = scheme.primary
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(26.dp))
+                SectionHeader(
+                    title = "Choose your slot",
+                    subtitle = if (slots.isEmpty()) "Loading bays"
+                    else "${slots.size - blockedSlotIds.size} of ${slots.size} bays free for this window"
+                )
+                Spacer(Modifier.height(14.dp))
+                if (slots.isEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        repeat(3) { ShimmerBox(Modifier.fillMaxWidth().height(68.dp), cornerRadius = 14.dp) }
+                    }
+                } else {
+                    GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.LocalParking, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
                                 Text(
-                                    when (slot.type) {
-                                        "EV" -> "EV"
-                                        "Accessible" -> "♿"
-                                        else -> ""
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = fg
+                                    "Entry",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = scheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Icon(Icons.Filled.AccessTime, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    Format.time(start),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = scheme.onSurfaceVariant
                                 )
                             }
+                            Spacer(Modifier.height(14.dp))
+                            SlotGrid(
+                                slots = slots,
+                                blockedSlotIds = blockedSlotIds,
+                                selectedSlotId = selectedSlot?.id,
+                                onSelect = { selectedSlot = it }
+                            )
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
             }
+        }
 
-            Spacer(Modifier.height(12.dp))
-            Button(
-                onClick = { selectedSlot?.let { onSlotChosen(it, start, end) } },
-                enabled = selectedSlot != null,
-                modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) {
-                Text(
-                    if (selectedSlot == null) "Select a slot"
-                    else "Book slot ${selectedSlot?.label} · ${Pricing.formatInr(fare.totalPaise)} incl. GST"
+        // Sticky glass booking bar
+        GlassCard(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp)
+                .fillMaxWidth(),
+            cornerRadius = 26.dp,
+            contentPadding = PaddingValues(14.dp),
+            hazeState = hazeState
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        selectedSlot?.let { "Slot ${it.label} · ${it.type}" } ?: "No slot selected",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        "${Pricing.formatInr(fare.totalPaise)} incl. GST · ${fare.billableHours}h",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                GradientButton(
+                    text = if (selectedSlot == null) "Select a slot" else "Book slot",
+                    onClick = { selectedSlot?.let { onSlotChosen(it, start, end) } },
+                    enabled = selectedSlot != null,
+                    modifier = Modifier.width(158.dp)
                 )
             }
-            Spacer(Modifier.height(24.dp))
         }
     }
 }
 
 /** OpenStreetMap via osmdroid — free tiles, no API key, no billing account. */
 @Composable
-private fun OsmMap(lot: ParkingLotEntity) {
+private fun OsmMap(lot: ParkingLotEntity, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val mapView = remember {
         MapView(context).apply {
@@ -278,11 +431,5 @@ private fun OsmMap(lot: ParkingLotEntity) {
         mapView.onResume()
         onDispose { mapView.onPause() }
     }
-    AndroidView(
-        factory = { mapView },
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(220.dp)
-            .clip(RoundedCornerShape(16.dp))
-    )
+    AndroidView(factory = { mapView }, modifier = modifier)
 }

@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Compose draws everything; this theme only styles the window/splash. -->
-    <style name="Theme.ParkEase" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F7F9F7</item>
-        <item name="android:statusBarColor">#F7F9F7</item>
-        <item name="android:navigationBarColor">#F7F9F7</item>
-        <item name="android:windowLightStatusBar">true</item>
+    <!-- Compose draws everything; this theme only styles the window/splash.
+         Dark-first brand: deep green-black so launch matches the app. -->
+    <style name="Theme.ParkEase" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#060D09</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>
